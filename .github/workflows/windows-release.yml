@@ -39,7 +39,7 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $version = $tag.Substring(1)
-          $setup = "dist/SwallowManual-Setup-$version-x64.exe"
+          $setup = "dist/Gilnuni-Setup-$version-x64.exe"
           $assets = @($setup, "$setup.blockmap", 'dist/latest.yml')
           foreach ($asset in $assets) {
             if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
@@ -49,7 +49,7 @@ jobs:
           $state = gh release view $tag --json isDraft --jq '.isDraft' 2>$null
           if ($LASTEXITCODE -eq 0 -and $state -eq 'false') { return }
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --draft --verify-tag --title "길제비 매뉴얼 $tag" --notes-file RELEASE_NOTES.md
+            gh release create $tag --draft --verify-tag --title "길눈이 $tag" --notes-file RELEASE_NOTES.md
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           gh release upload $tag @assets --clobber

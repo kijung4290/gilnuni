@@ -1,5 +1,5 @@
 appId: kr.parkjuim.swallow-manual
-productName: 길제비 매뉴얼
+productName: 길눈이
 asar: true
 directories:
   output: dist
@@ -22,14 +22,14 @@ win:
       arch: [x64]
   signExecutable: false
 nsis:
-  artifactName: SwallowManual-Setup-${version}-${arch}.${ext}
+  artifactName: Gilnuni-Setup-${version}-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowElevation: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: 길제비 매뉴얼
+  shortcutName: 길눈이
   deleteAppDataOnUninstall: false
   installerLanguages: [ko_KR]
 publish:

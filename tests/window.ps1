@@ -1,15 +1,17 @@
 ﻿# 시험용 데스크톱 창. 누를 곳의 화면 좌표를 JSON으로 알려 준다. 사용 중인 창의 초점을 빼앗지 않는다.
-param([int]$X = 2400, [int]$Y = 300)
+param([int]$X = 2400, [int]$Y = 300, [switch]$Active)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System; using System.Windows.Forms; using System.Runtime.InteropServices;
 public class QuietForm : Form {
+  public static int Style = 0x08000008;
   protected override bool ShowWithoutActivation { get { return true; } }
-  protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000008; return p; } }
+  protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= Style; return p; } }
 }
 public static class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
 '@
 [void][Dpi]::SetProcessDPIAware()
+if ($Active) { [QuietForm]::Style = 8 }     # 눌렀을 때 앞으로 나와야 글자를 입력할 수 있다.
 $form = New-Object QuietForm
 $form.Text = '이용자 관리 (시험용)'; $form.StartPosition = 'Manual'; $form.Location = "$X,$Y"; $form.ClientSize = '620,420'; $form.Font = New-Object Drawing.Font('맑은 고딕', 10)
 function Add($type, $text, $x, $y, $w, $h, $name) { $c = New-Object "Windows.Forms.$type"; $c.Text = $text; $c.SetBounds($x, $y, $w, $h); if ($name) { $c.AccessibleName = $name }; $form.Controls.Add($c); $c }
@@ -24,6 +26,7 @@ $parts.list = Add 'ListBox' '' 330 20 260 200 '이용자 목록'; [void]$parts.l
 $parts.scroll = Add 'VScrollBar' '' 594 20 20 200
 $parts.zoom = Add 'TrackBar' '' 330 240 260 40 '글자 크기'
 $parts.save = Add 'Button' '저장(&S)' 90 200 100 36
+$parts.save.Add_Click({ $form.Text = "저장됨: $($parts.name.Text) / $($parts.kind.Text) / $($parts.agree.Checked)" })
 $parts.remove = Add 'Button' '삭제' 200 200 100 36
 $menu = New-Object Windows.Forms.ContextMenuStrip; [void]$menu.Items.Add('상세 보기'); [void]$menu.Items.Add('인쇄'); $parts.list.ContextMenuStrip = $menu
 $form.Add_Shown({
@@ -34,5 +37,5 @@ $form.Add_Shown({
   [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
   [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress)); [Console]::Out.Flush()
 })
-$timer = New-Object Windows.Forms.Timer; $timer.Interval = 60000; $timer.Add_Tick({ $form.Close() }); $timer.Start()
+$timer = New-Object Windows.Forms.Timer; $timer.Interval = 240000; $timer.Add_Tick({ $form.Close() }); $timer.Start()
 [Windows.Forms.Application]::Run($form)

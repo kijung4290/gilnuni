@@ -10,13 +10,14 @@ const steps = () => manual.sections.flatMap(s => s.steps)
 const step = () => steps().find(p => p.id === current)
 const sectionOf = id => manual.sections.find(s => s.steps.some(p => p.id === id))
 
-function toast(message, file = '') {
+function toast(message, file = '', stay = !!file) {
   lastFile = file
   $('#toast span').textContent = message
   $('#toast [data-open]').hidden = $('#toast [data-reveal]').hidden = !file
+  ;(document.querySelector('dialog[open]') || document.body).append($('#toast'))   // 열린 창 위에도 보이게 한다.
   $('#toast').hidden = false
   clearTimeout(toast.timer)
-  if (!file) toast.timer = setTimeout(() => { $('#toast').hidden = true }, 6000)
+  if (!stay) toast.timer = setTimeout(() => { $('#toast').hidden = true }, 6000)
 }
 const guard = fn => async (...args) => { try { await fn(...args) } catch (error) { toast(error.message) } }
 
@@ -248,26 +249,68 @@ async function pickWindow() {
   $('#pick').showModal()
   await listWindows()
 }
-async function listWindows() {
-  $('#windows').replaceChildren(el('p', { className: 'sub', textContent: '열려 있는 창을 찾고 있습니다.' }))
+async function listWindows(box = $('#windows'), pick = record) {
+  box.replaceChildren(el('p', { className: 'sub', textContent: '열려 있는 창을 찾고 있습니다.' }))
   const list = await api.windows()
-  $('#windows').replaceChildren(...list.map(w => el('button', { onclick: guard(() => record(w.hwnd)) }, w.thumbnail ? el('img', { src: w.thumbnail, alt: '' }) : '', el('span', { textContent: w.name }))))
+  box.replaceChildren(...list.map(w => el('button', { onclick: guard(() => pick(w.hwnd)) }, w.thumbnail ? el('img', { src: w.thumbnail, alt: '' }) : '', el('span', { textContent: w.name }))))
 }
 async function record(hwnd) {
   $('#pick').close()
-  await api.record({ id: manual.id, hwnd, sectionId: $('#where').value })
-  lock(true)
+  await begin({ hwnd, sectionId: $('#where').value })
 }
+// ---- AI로 만들기 ----
+
+function showAi(info, editing = !info.hasKey) {
+  $('#aiReady').hidden = editing
+  $('#aiForm').hidden = !editing
+  $('#aiAsk').hidden = $('#aiPick').hidden = $('#aiRefresh').hidden = editing
+  $('#aiRemove').hidden = !info.hasKey
+  $('#aiReady span').textContent = `API 키 저장됨 · ${info.models.find(m => m.id === info.model).name}`
+  $('#aiModel').replaceChildren(...info.models.map(m => el('option', { value: m.id, textContent: m.name })))
+  $('#aiModel').value = info.model
+  $('#aiValue').value = ''
+  $('#aiValue').placeholder = info.hasKey ? '그대로 두면 저장된 키를 씁니다' : 'platform.claude.com에서 만든 키'
+}
+async function openAi() {
+  await saved()
+  const info = await api.aiInfo()
+  showAi(info)
+  $('#ai').showModal()
+  if (!info.hasKey) return $('#aiValue').focus()
+  $('#goal').focus()
+  await listWindows($('#aiWindows'), recordAuto)
+}
+async function saveKey(options) {
+  for (const b of document.querySelectorAll('#aiForm button')) b.disabled = true
+  try {
+    const info = await api.aiSave(options)
+    showAi(info)
+    if (info.hasKey) { $('#goal').focus(); await listWindows($('#aiWindows'), recordAuto) }
+  } finally { for (const b of document.querySelectorAll('#aiForm button')) b.disabled = false }
+}
+async function recordAuto(hwnd) {
+  const auto = { goal: $('#goal').value.trim(), sample: $('#sample').value.trim() }
+  if (!auto.goal) { $('#goal').focus(); throw new Error('무엇을 하는 방법인지 먼저 적어 주세요.') }
+  $('#ai').close()
+  await begin({ hwnd, sectionId: '', auto })
+  $('#goal').value = ''
+}
+
 // 기록 중에 고친 내용은 저장할 수 없으므로 끝날 때까지 편집을 막는다.
+async function begin(options) {
+  lock(true)
+  try { await api.record({ id: manual.id, ...options }) } catch (error) { lock(false); throw error }
+}
 function lock(on) {
   $('#editor').inert = on
   $('#locked').hidden = !on
 }
-api.onRecorded(guard(async ({ id, sectionId, problem }) => {
+api.onRecorded(guard(async ({ id, sectionId, problem, note }) => {
   lock(false)
   manual = null
   await edit(id, sectionId)
-  if (problem) toast(problem)
+  if (problem) toast(problem, '', true)
+  else if (note && steps().length) toast(note)
   else if (!steps().length) toast('기록된 단계가 없습니다. 고른 창 안을 눌렀는지 확인하세요.')
 }))
 
@@ -330,7 +373,12 @@ $('#new').onclick = guard(async () => { await edit((await api.create({})).id); $
 $('#back').onclick = guard(home)
 $('#undo').onclick = undo
 $('#record').onclick = guard(pickWindow)
-$('#refresh').onclick = guard(listWindows)
+$('#refresh').onclick = guard(() => listWindows())
+$('#auto').onclick = guard(openAi)
+$('#aiChange').onclick = guard(async () => { showAi(await api.aiInfo(), true); $('#aiValue').focus() })
+$('#aiRemove').onclick = guard(() => saveKey({ remove: true }))
+$('#aiForm').onsubmit = e => { e.preventDefault(); guard(saveKey)({ key: $('#aiValue').value, model: $('#aiModel').value }) }
+$('#aiRefresh').onclick = guard(() => listWindows($('#aiWindows'), recordAuto))
 $('#all').onclick = guard(() => record(0))
 $('#export').onclick = () => $('#save').showModal()
 $('#title').oninput = e => change(() => { manual.title = e.target.value }, 'title')
@@ -352,6 +400,7 @@ $('#maskAll').onclick = () => {
 }
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; marks() }
 for (const b of document.querySelectorAll('[data-format]')) b.onclick = guard(() => exportAs(b.dataset.format))
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => { if (d.contains($('#toast'))) document.body.append($('#toast')) })
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close()
 $('#toast [data-open]').onclick = () => api.show(lastFile, true)
 $('#toast [data-reveal]').onclick = () => api.show(lastFile, false)

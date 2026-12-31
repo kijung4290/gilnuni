@@ -5,7 +5,7 @@ const call = name => async (...args) => {
   if (error) throw new Error(error)
   return value
 }
-const names = ['list', 'open', 'create', 'save', 'trash', 'image', 'addImage', 'windows', 'record', 'export', 'show']
+const names = ['list', 'open', 'create', 'save', 'trash', 'image', 'addImage', 'windows', 'record', 'export', 'show', 'aiInfo', 'aiSave']
 contextBridge.exposeInMainWorld('api', {
   ...Object.fromEntries(names.map(n => [n, call(n)])),
   onRecorded: fn => ipcRenderer.on('recorded', (_, data) => fn(data)),

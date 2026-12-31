@@ -77,7 +77,7 @@ class Job
     public ManualResetEventSlim Released = new ManualResetEventSlim(false);
 }
 
-static class Program
+static partial class Program
 {
     static readonly object outputLock = new object();
     static StreamWriter output;
@@ -103,6 +103,7 @@ static class Program
         output.AutoFlush = true;
         Start("uia", Lookup, ApartmentState.MTA, ThreadPriority.Normal);
         Start("save", Save, ApartmentState.MTA, ThreadPriority.Normal);
+        Start("auto", Auto, ApartmentState.MTA, ThreadPriority.Normal);
         Start("hook", Hook, ApartmentState.STA, ThreadPriority.Highest);
         var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         testing = Environment.GetEnvironmentVariable("SWALLOW_MANUAL_TEST") == "1";
@@ -146,7 +147,7 @@ static class Program
                     Native.GetWindowThreadProcessId(target, out targetPid);
                     if (Elevated(targetPid) && !Elevated((uint)Process.GetCurrentProcess().Id))
                     {
-                        Fail("관리자 권한으로 실행된 프로그램이라 Windows가 기록을 막습니다. 그 프로그램을 일반 권한으로 다시 열거나, 길제비 매뉴얼을 관리자 권한으로 실행하세요.");
+                        Fail("관리자 권한으로 실행된 프로그램이라 Windows가 기록을 막습니다. 그 프로그램을 일반 권한으로 다시 열거나, 길눈이를 관리자 권한으로 실행하세요.");
                         return;
                     }
                     var type = new StringBuilder(64);
@@ -168,6 +169,7 @@ static class Program
                 recording = true;
                 Send(new Dictionary<string, object> { { "type", "started" }, { "hook", hook != IntPtr.Zero } });
                 break;
+            case "scan": case "act": case "type": orders.Add(command); break;
             case "pause": paused = true; break;
             case "resume": paused = false; break;
             case "snap": Snap(); break;
@@ -252,6 +254,7 @@ static class Program
     static IntPtr OnMouse(int code, IntPtr w, ref Native.MOUSEHOOK data)
     {
         hookTick = Environment.TickCount;
+        if (code >= 0 && (data.flags & 1) == 0) humanTick = Environment.TickCount;   // 프로그램이 만든 움직임이 아니다.
         if (code >= 0 && recording)
         {
             try
@@ -289,6 +292,8 @@ static class Program
             return;
         }
         var job = new Job { Event = kind, Down = pt, Up = pt, DownTick = Environment.TickCount, Root = root, Pid = pid, Session = session };
+        var known = aimed;
+        if (known != null && known.Box.Contains(pt.X, pt.Y)) job.Item = known;
         var watch = Stopwatch.StartNew();
         Grab(job);
         job.GrabTime = watch.ElapsedMilliseconds;
@@ -448,7 +453,7 @@ static class Program
             Job job;
             if (lookups.TryTake(out job, 70))
             {
-                if (job.Event != "stop" && job.Event != "screen")
+                if (job.Event != "stop" && job.Event != "screen" && job.Item == null)
                 {
                     // 누르면 사라지는 메뉴는 클릭 뒤에 물으면 늦다. 직전에 마우스 아래에서 알아 둔 것을 먼저 쓴다.
                     bool known = hover != null && hoverRoot == job.Root && !hover.Box.IsEmpty && hover.Box.Contains(job.Down.X, job.Down.Y)

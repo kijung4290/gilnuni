@@ -28,7 +28,7 @@ function toStep(m, first = false) {
 }
 
 class Recorder extends EventEmitter {
-  constructor(exe, env = {}) { super(); this.exe = exe; this.env = env; this.steps = []; this.state = 'idle' }
+  constructor(exe, env = {}) { super(); this.exe = exe; this.env = env; this.steps = []; this.state = 'idle'; this.asked = new Map(); this.asking = 0 }
 
   async start({ hwnd = 0, dir, exclude = [], focus = false }) {
     if (this.state !== 'idle') throw new Error('이미 기록하고 있습니다.')
@@ -61,6 +61,11 @@ class Recorder extends EventEmitter {
   }
   send(command) { if (this.child?.stdin.writable) this.child.stdin.write(JSON.stringify(command) + '\n') }
   receive(m) {
+    if (m.type === 'reply') {
+      const answer = this.asked.get(m.id)
+      this.asked.delete(m.id)
+      return m.error ? answer?.reject(new Error('화면을 읽지 못했습니다. ' + m.error)) : answer?.resolve(m)
+    }
     if (this.waiting?.type === m.type) return this.waiting.resolve(m)
     if (m.type === 'error') {
       if (this.waiting && this.waiting.type !== 'stopped') return this.waiting.reject(new Error(m.message))
@@ -82,6 +87,19 @@ class Recorder extends EventEmitter {
     this.state = on ? 'paused' : 'recording'
     this.send({ cmd: on ? 'pause' : 'resume' })
   }
+  // 도우미에게 묻고 답을 기다린다.
+  request(command, ms = 30000) {
+    return new Promise((resolve, reject) => {
+      if (!this.child) return reject(new Error('기록이 끝났습니다.'))
+      const id = ++this.asking
+      const timer = setTimeout(() => { this.asked.delete(id); reject(new Error('프로그램이 응답하지 않습니다.')) }, ms)
+      this.asked.set(id, { resolve: m => { clearTimeout(timer); resolve(m) }, reject: e => { clearTimeout(timer); reject(e) } })
+      this.send({ ...command, id })
+    })
+  }
+  async scan() { return (await this.request({ cmd: 'scan' })).items }
+  async act(n, mark = false, open = false) { return (await this.request({ cmd: 'act', n, mark, open })).result }
+  async type(n, text, replace) { return (await this.request({ cmd: 'type', n, text, replace }, 60000)).result }
   snap() { this.send({ cmd: 'snap' }) }
   undo() {
     const step = this.steps.pop()
@@ -101,6 +119,8 @@ class Recorder extends EventEmitter {
     const { child } = this
     this.child = null
     this.state = 'idle'
+    for (const { reject } of this.asked.values()) reject(new Error('기록이 끝났습니다.'))
+    this.asked.clear()
     if (child && child.exitCode === null) { child.stdin.end(); setTimeout(() => { if (child.exitCode === null) child.kill() }, 1500).unref() }
   }
 }

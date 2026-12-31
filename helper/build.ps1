@@ -9,8 +9,8 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 $work = Join-Path ([IO.Path]::GetTempPath()) ('swallow-manual-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app.manifest'), (Join-Path $PSScriptRoot 'Recorder.cs') -Destination $work
-    & $compiler /nologo /target:exe /platform:x64 /optimize+ /utf8output /codepage:65001 "/out:$work\Recorder.exe" "/win32manifest:$work\app.manifest" "/lib:$framework\WPF" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:WindowsBase.dll /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll "$work\Recorder.cs"
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app.manifest'), (Join-Path $PSScriptRoot 'Recorder.cs'), (Join-Path $PSScriptRoot 'Auto.cs') -Destination $work
+    & $compiler /nologo /target:exe /platform:x64 /optimize+ /utf8output /codepage:65001 "/out:$work\Recorder.exe" "/win32manifest:$work\app.manifest" "/lib:$framework\WPF" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:WindowsBase.dll /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll "$work\Recorder.cs" "$work\Auto.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     Copy-Item -LiteralPath (Join-Path $work 'Recorder.exe') -Destination $output -Force
 }
