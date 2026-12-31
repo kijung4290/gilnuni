@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' blob: data:;font-src 'self'">
+<title>길제비 매뉴얼</title>
+<link rel="stylesheet" href="pj/clay.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pj">
+<script src="theme.js"></script>
+<div id="home">
+  <header>
+    <span class="logo"><img src="bird.svg" alt=""></span>
+    <div><h1>길제비 매뉴얼</h1><p class="sub">평소처럼 한 번 써 보면, 누른 곳마다 화면을 찍어 사용 매뉴얼 초안을 만듭니다.</p></div>
+    <button id="new" class="btn btn-primary">새 매뉴얼</button>
+  </header>
+  <div id="update" class="paper-note" role="status" hidden><div><strong></strong><span></span></div><button id="install" class="btn btn-weak btn-sm">지금 다시 시작</button></div>
+  <ol id="how" class="clay-surface" hidden>
+    <li><img src="pj/icon-search.svg" alt=""><b>설명할 창 고르기</b><span>데스크톱 앱과 웹앱 모두 됩니다.</span></li>
+    <li><img src="pj/icon-camera.svg" alt=""><b>평소처럼 쓰기</b><span>누를 때마다 화면과 설명이 쌓입니다.</span></li>
+    <li><img src="pj/icon-document.svg" alt=""><b>고쳐서 내보내기</b><span>웹 문서, PDF, Word로 만듭니다.</span></li>
+  </ol>
+  <ul id="manuals"></ul>
+  <footer><span>모든 자료는 이 PC에만 저장됩니다.</span><span class="gap"></span><span id="version"></span><button id="check" class="plain" hidden>업데이트 확인</button></footer>
+</div>
+
+<p id="locked" role="status" hidden>기록하는 중입니다. 오른쪽 아래 막대에서 ‘끝내기’를 누르면 이어서 고칠 수 있습니다.</p>
+<div id="editor" hidden>
+  <header>
+    <button id="back" class="btn btn-secondary btn-sm">목록</button>
+    <input id="title" class="clay-input" aria-label="매뉴얼 제목" placeholder="매뉴얼 제목" maxlength="100">
+    <input id="app" class="clay-input" aria-label="프로그램 이름" placeholder="프로그램 이름" maxlength="100">
+    <button id="undo" class="btn btn-secondary btn-sm" disabled>되돌리기</button>
+    <button id="export" class="btn btn-weak btn-sm">내보내기</button>
+    <button id="record" class="btn btn-primary btn-sm">기록하기</button>
+  </header>
+  <div id="columns">
+    <nav id="outline" aria-label="작업과 단계"></nav>
+    <main id="work">
+      <div id="empty" class="clay-surface"><img src="pj/icon-camera.svg" alt=""><h2>아직 단계가 없습니다</h2><p>[기록하기]를 누르고 설명할 창을 고른 뒤 평소처럼 사용하세요. 다른 곳에서 찍은 화면은 Ctrl+V로 붙여 넣을 수 있습니다.</p>
+        <label>소개 글<textarea id="intro" class="clay-input" rows="4" maxlength="2000" placeholder="누구를 위한 매뉴얼인지, 미리 준비할 것은 무엇인지 적어 두면 좋습니다."></textarea></label></div>
+      <div id="detail" hidden>
+        <div id="words"><label>설명<textarea id="text" class="clay-input" rows="2" maxlength="500"></textarea></label>
+        <label>주의할 점 (선택)<textarea id="note" class="clay-input" rows="2" maxlength="1000"></textarea></label></div>
+        <div id="screen" class="clay-surface">
+          <div id="tools" role="group" aria-label="화면 도구">
+            <div id="modes" class="clay-sunken"><button data-tool="box" class="seg-btn" aria-pressed="true">표시 위치 정하기</button><button data-tool="mask" class="seg-btn" aria-pressed="false">개인정보 가리기</button></div>
+            <span class="gap"></span>
+            <button id="view" class="chip"></button>
+            <button id="clearBox" class="chip">표시 없애기</button>
+            <button id="maskAll" class="chip">가린 곳을 같은 크기 화면에 모두 적용</button>
+          </div>
+          <p id="toolHint" class="sub"></p>
+          <div id="canvas"><img id="shot" alt="" draggable="false"><div id="marks"></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<dialog id="pick" class="clay-surface" aria-labelledby="pickTitle">
+  <h2 id="pickTitle">어느 창을 설명할까요?</h2>
+  <p class="sub">고른 프로그램에서 누른 것만 기록합니다. 누른 동작은 실제로 실행되므로 연습용 자료를 쓰세요. 보이지 않는 창은 먼저 열어 주세요.</p>
+  <label id="whereRow">기록을 넣을 곳 <select id="where" class="clay-input"></select></label>
+  <div id="windows" class="clay-sunken"></div>
+  <div class="row"><button id="all" class="btn btn-secondary btn-sm">창을 가리지 않고 모두 기록</button><button id="refresh" class="btn btn-secondary btn-sm">새로고침</button><span class="gap"></span><button data-close class="btn btn-secondary btn-sm">취소</button></div>
+</dialog>
+
+<dialog id="save" class="clay-surface" aria-labelledby="saveTitle">
+  <h2 id="saveTitle">어떤 형식으로 내보낼까요?</h2>
+  <div id="formats">
+    <button data-format="html"><img src="pj/icon-book.svg" alt=""><span><b>웹 문서 (HTML)</b>파일 하나로 열어 보고, 한 단계씩 눌러 보며 연습할 수 있습니다.</span></button>
+    <button data-format="pdf"><img src="pj/icon-document.svg" alt=""><span><b>PDF</b>인쇄하거나 결재 문서에 붙이기 좋습니다.</span></button>
+    <button data-format="docx"><img src="pj/icon-list.svg" alt=""><span><b>Word (DOCX)</b>Word나 한글에서 열어 고칠 수 있습니다.</span></button>
+    <button data-format="markdown"><img src="pj/icon-folder.svg" alt=""><span><b>글과 사진 묶음</b>블로그에 옮길 때 씁니다.</span></button>
+  </div>
+  <p class="warn">내보내기 전에 화면마다 이름·연락처 같은 개인정보가 남아 있는지 확인하세요. 웹 문서의 연습 화면에는 확대하지 않은 창 전체가 들어갑니다.</p>
+  <div class="row"><span class="gap"></span><button data-close class="btn btn-secondary btn-sm">취소</button></div>
+</dialog>
+
+<div id="toast" role="status" hidden><span></span><button data-open hidden>열기</button><button data-reveal hidden>폴더 보기</button><button data-hide aria-label="알림 닫기">닫기</button></div>
+<script src="../viewer/layout.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

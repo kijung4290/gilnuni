@@ -1,0 +1,38 @@
+appId: kr.parkjuim.swallow-manual
+productName: 길제비 매뉴얼
+asar: true
+directories:
+  output: dist
+files:
+  - main.js
+  - preload.js
+  - renderer/**/*
+  - viewer/**/*
+  - src/**/*
+  - LICENSE
+  - package.json
+extraResources:
+  - from: helper/bin/Recorder.exe
+    to: helper/Recorder.exe
+electronLanguages: [ko, en-US]
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+  signExecutable: false
+nsis:
+  artifactName: SwallowManual-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: 길제비 매뉴얼
+  deleteAppDataOnUninstall: false
+  installerLanguages: [ko_KR]
+publish:
+  provider: generic
+  url: https://github.com/kijung4290/swallow-manual/releases/latest/download/
+  publishAutoUpdate: true
