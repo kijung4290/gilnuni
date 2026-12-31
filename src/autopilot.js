@@ -87,6 +87,7 @@ class Autopilot {
       if (result === 'ok') { await Promise.race([arrived, wait(5000)]); this.words = ''; return true }
       this.words = ''
       if (result === 'stopped') { await wait(100); continue }     // 맨 앞의 gate가 기다리거나 끝낸다.
+      if (result === 'blocked') { await this.question('help', '마우스를 움직일 수 없습니다. 관리자 권한으로 열린 프로그램이 앞에 있으면 치우고, 시연할 창을 한 번 누른 뒤 [계속]을 누르세요.'); continue }
       if (result !== 'human') return false
       this.show('think', '마우스를 쓰고 계셔서 기다리고 있습니다.')
       await wait(1200 * this.pace)

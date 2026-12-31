@@ -6,7 +6,7 @@ const path = require('node:path')
 const dir = path.resolve('dist/win-unpacked')
 const exe = path.join(dir, fs.readdirSync(dir).find(f => f.endsWith('.exe')))
 const asar = path.join(dir, 'resources', 'app.asar')
-const names = ['node_modules/electron-updater', 'node_modules/@anthropic-ai/sdk', 'src/updater', 'src/store', 'src/recorder', 'src/ai', 'src/autopilot', 'src/html', 'src/docx', 'src/markdown', 'viewer/layout']
+const names = ['node_modules/electron-updater', 'node_modules/@anthropic-ai/sdk', 'src/updater', 'src/store', 'src/recorder', 'src/ai', 'src/cli', 'src/autopilot', 'src/html', 'src/docx', 'src/markdown', 'viewer/layout']
 const files = ['renderer/index.html', 'renderer/bar.html', 'renderer/logo.svg', 'renderer/pj/clay.css', 'renderer/pj/PretendardVariable.woff2', 'renderer/pj/LICENSE.txt', 'viewer/viewer.js', 'viewer/viewer.css']
 const code = `for (const m of ${JSON.stringify(names)}) require(${JSON.stringify(asar)} + '/' + m); for (const f of ${JSON.stringify(files)}) require('fs').accessSync(${JSON.stringify(asar)} + '/' + f)`
 execFileSync(exe, ['-e', code], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit', timeout: 60000 })

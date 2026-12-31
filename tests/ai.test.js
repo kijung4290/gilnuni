@@ -1,6 +1,10 @@
 'use strict'
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const cli = require('../src/cli')
 const { Ai } = require('../src/ai')
 const { Autopilot, choices } = require('../src/autopilot')
 const { commits, personal } = require('../src/text')
@@ -87,35 +91,144 @@ test('같은 곳을 되풀이하면 멈추고 사람에게 묻고, 사람이 마
   const busy = rig([again], { results: ['human', 'human', 'ok'] })
   await busy.pilot.run()
   assert.deepEqual([...busy.log], ['누름 9 human', '누름 9 human', '누름 9 ok'])
+  const stuck = rig([again], { results: ['blocked', 'ok'], replies: { help: 'go' } })
+  await stuck.pilot.run()
+  assert.deepEqual([...stuck.log], ['누름 9 blocked', '누름 9 ok'])
 })
 
-test('Claude에 보내는 요청의 형식과 내용', async () => {
+const asked = { goal: '등록', sample: '', done: [], items: choices(screen()) }
+const open = (server, connection, model) => new Ai({ connection, model, key: 'test-key', urls: { claude: server.url, openai: server.url, gemini: server.url } })
+
+test('Claude API에 보내는 요청의 형식과 내용', async () => {
   const server = await fakeClaude(state => ({ action: 'click', n: state.items[0].n, explain: '누르세요.' }))
   try {
-    const ai = new Ai({ key: 'test-key', model: 'claude-opus-5-6', baseURL: server.url })
+    const ai = open(server, 'claude-key', 'claude-opus-5-6')
     await ai.check()
-    const answer = await ai.next({ goal: '등록', sample: '', done: [], items: choices(screen()) })
-    assert.equal(answer.action, 'click')
-    const { request, body, headers } = server.requests[0]
+    assert.equal((await ai.next(asked)).action, 'click')
+    const { request, headers } = server.requests[0]
     assert.equal(request.model, 'claude-opus-5-6')
     assert.equal(request.output_config.format.type, 'json_schema')
     assert.equal(request.fallbacks, 'default')
     assert.match(headers['anthropic-beta'], /server-side-fallback-2026-07-01/)
-    assert.ok(!/김철수|010-1234|example\.com|"image"/.test(body))
     assert.deepEqual(ai.usage, { input: 1000, output: 100 })
-    await new Ai({ key: 'test-key', model: 'claude-haiku-5-5', baseURL: server.url }).next({ goal: '', items: [{ n: 1 }] })
+    await open(server, 'claude-key', 'claude-haiku-5-5').next(asked)
     assert.equal(server.requests[1].request.fallbacks, undefined)
-    await assert.rejects(new Ai({ key: 'wrong', baseURL: server.url }).check(), /API 키가 맞지 않습니다/)
   } finally { server.close() }
 })
-test('읽을 수 없는 답은 한 번 더 묻고, 거절은 알려 준다', async () => {
-  const server = await fakeClaude((_, count) => count === 1 ? { raw: { stop_reason: 'schema_enforcement_failed', content: [] } } : count === 2 ? { action: 'done' } : { raw: { stop_reason: 'refusal', content: [] } })
+test('OpenAI와 Gemini API: 모델을 스스로 고르고 정해진 형식으로 묻는다', async () => {
+  const server = await fakeClaude(state => ({ action: 'click', n: state.items[0].n, explain: '누르세요.' }))
   try {
-    const ai = new Ai({ key: 'test-key', baseURL: server.url })
-    assert.equal((await ai.next({ items: [] })).action, 'done')
-    assert.equal(server.requests.length, 2)
-    await assert.rejects(ai.next({ items: [] }), /거절했습니다/)
+    const openai = open(server, 'openai-key'), gemini = open(server, 'gemini-key')
+    await Promise.all([openai.check(), gemini.check()])
+    assert.deepEqual([openai.model, gemini.model], ['gpt-6.3-astra', 'gemini-4-carbon'])
+    assert.deepEqual((await openai.models()).list.map(m => m.id), ['gpt-6.3-astra', 'gpt-6'])
+    assert.equal((await openai.next(asked)).n, 0)
+    assert.equal((await gemini.next(asked)).n, 0)
+    const [first, second] = server.requests
+    assert.equal(first.url, '/v1/responses')
+    assert.equal(first.request.text.format.strict, true)
+    assert.equal(first.request.store, false)
+    assert.equal(second.url, '/v1beta/models/gemini-4-carbon:generateContent')
+    assert.equal(second.request.generationConfig.responseMimeType, 'application/json')
+    assert.deepEqual([openai.usage, gemini.usage], [{ input: 1000, output: 100 }, { input: 1000, output: 100 }])
   } finally { server.close() }
+})
+test('어느 회사로 보내든 이름·전화번호·그림이 들어가지 않는다', async () => {
+  const server = await fakeClaude(() => ({ action: 'done' }))
+  try {
+    for (const id of ['claude-key', 'openai-key', 'gemini-key']) await open(server, id, 'm').next(asked)
+    assert.equal(server.requests.length, 3)
+    for (const { body } of server.requests) assert.ok(!/김철수|박영희|010-1234|example\.com|inline_data|input_image|"image"/.test(body))
+  } finally { server.close() }
+})
+test('틀린 키, 한도, 거절, 읽을 수 없는 답을 알아듣게 알려 준다', async () => {
+  let answer
+  const server = await fakeClaude(() => answer)
+  try {
+    for (const id of ['claude-key', 'openai-key', 'gemini-key']) {
+      await assert.rejects(new Ai({ connection: id, key: 'wrong', model: 'm', urls: { claude: server.url, openai: server.url, gemini: server.url } }).check(), /API 키가 맞지 않습니다/, id)
+    }
+    answer = { code: 429, raw: { error: { code: 'insufficient_quota' } } }
+    const quota = server.requests.length
+    await assert.rejects(open(server, 'openai-key', 'm').next(asked), /잔액/)
+    assert.equal(server.requests.length - quota, 1)
+    answer = { raw: { stop_reason: 'refusal', content: [] } }
+    await assert.rejects(open(server, 'claude-key', 'm').next(asked), /거절/)
+    answer = { raw: { output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'x' }] }] } }
+    await assert.rejects(open(server, 'openai-key', 'm').next(asked), /거절/)
+    answer = { raw: { candidates: [], promptFeedback: { blockReason: 'SAFETY' } } }
+    await assert.rejects(open(server, 'gemini-key', 'm').next(asked), /거절/)
+    answer = { action: '이상한 답' }
+    const before = server.requests.length
+    await assert.rejects(open(server, 'openai-key', 'm').next(asked), /읽지 못했습니다/)
+    assert.equal(server.requests.length - before, 2)
+  } finally { server.close() }
+})
+test('잠깐의 오류는 다시 물어 이어 간다', async () => {
+  const server = await fakeClaude((_, count) => count < 3 ? { code: count === 1 ? 429 : 503, raw: { error: { message: '잠시 뒤' } } } : { action: 'done' })
+  try {
+    assert.equal((await open(server, 'gemini-key', 'm').next(asked)).action, 'done')
+    assert.equal(server.requests.length, 3)
+  } finally { server.close() }
+})
+test('형식 지정을 받지 않는 Gemini 모델에는 형식을 글로 적어 다시 묻는다', async () => {
+  const server = await fakeClaude((_, count) => count === 1 ? { code: 400, raw: { error: { status: 'INVALID_ARGUMENT', message: 'responseJsonSchema is not supported' } } } : { action: 'done' })
+  try {
+    assert.equal((await open(server, 'gemini-key', 'm').next(asked)).action, 'done')
+    assert.equal(server.requests[1].request.generationConfig.responseJsonSchema, undefined)
+  } finally { server.close() }
+})
+
+// 구독 연결은 가짜 도구로 본다. 환경 변수를 바꾸므로 차례대로 돈다.
+test('구독 연결', async t => {
+  const log = path.join(os.tmpdir(), `gilnuni-cli-${process.pid}.log`), names = ['claude-login', 'chatgpt-login', 'google-login']
+  cli.find.fake = path.join(__dirname, 'fake-cli.js')
+  Object.assign(process.env, { FAKE_CLI_LOG: log, OPENAI_API_KEY: 'x', GOOGLE_API_KEY: 'x', ANTHROPIC_API_KEY: 'x', ANTHROPIC_BASE_URL: 'http://x', HTTPS_PROXY: 'http://127.0.0.1:9' })
+  try {
+    await t.test('답을 읽고, API 키는 빼고 프록시는 남긴 채 빈 폴더에서 부른다', async () => {
+      const answers = await Promise.all(names.map(connection => { const ai = new Ai({ connection }); return ai.next(asked).then(a => [a.explain, ai.usage.input, ai.usage.output]) }))
+      assert.deepEqual(answers, ['claude', 'codex', 'agy'].map(n => [`${n}: ‘신규 등록’을 누르세요.`, 1000, 100]))
+      const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l))
+      for (const call of calls) {
+        assert.ok(call.env.some(k => k.toUpperCase() === 'HTTPS_PROXY') && !call.env.some(k => /^(OPENAI|GOOGLE|ANTHROPIC|GEMINI|CODEX)_API_KEY$/i.test(k)), call.env.join())
+        assert.ok(!call.env.includes('ANTHROPIC_BASE_URL'))
+        assert.match(path.basename(call.cwd), /^gilnuni-ai-/)
+        assert.ok(!fs.existsSync(call.cwd), '쓰고 난 폴더가 남았습니다.')
+      }
+      assert.equal(new Set(calls.map(c => c.cwd)).size, 3)
+      assert.deepEqual(calls.find(c => c.tool === 'agy').settings.permissions.deny.map(d => d.split('(')[0]), ['read_file', 'write_file', 'read_url', 'execute_url', 'command', 'mcp'])
+      const args = Object.fromEntries(calls.map(c => [c.tool, c.args]))
+      assert.equal(args.claude[args.claude.indexOf('--tools') + 1], '')
+      assert.ok(args.codex.includes('read-only') && args.codex.includes('features.shell_tool=false') && args.agy.includes('--sandbox'))
+      assert.ok(!/박영희|김철수|010-1234/.test(JSON.stringify(calls)))
+    })
+    await t.test('상태에 계정 정보를 넣지 않고, 로그인이 안 되어 있으면 알린다', async () => {
+      process.env.FAKE_CLI = 'codex:out'
+      const states = await Promise.all(['claude', 'codex', 'agy'].map(cli.status))
+      assert.deepEqual(states, [{ installed: true, signedIn: true }, { installed: true, signedIn: false }, { installed: true, signedIn: true }])
+      await assert.rejects(new Ai({ connection: 'chatgpt-login' }).check(), /로그인이 필요/)
+      process.env.FAKE_CLI = 'apikey'
+      assert.equal((await cli.status('claude')).signedIn, false)      // API 키로 쓰는 Claude Code는 구독이 아니다.
+      assert.deepEqual((await new Ai({ connection: 'google-login' }).models()).best, 'gemini-4-neon-low')
+    })
+    await t.test('한도와 오래된 버전을 구별한다', async () => {
+      process.env.FAKE_CLI = 'limit'
+      for (const connection of names) await assert.rejects(new Ai({ connection }).next(asked), /구독 사용 한도/)
+      process.env.FAKE_CLI = 'old'
+      await assert.rejects(new Ai({ connection: 'claude-login' }).next(asked), /오래된 버전/)
+    })
+    await t.test('끝내기를 누르면 답을 기다리지 않고 멈춘다', async () => {
+      process.env.FAKE_CLI = 'slow'
+      const stop = new AbortController(), begin = Date.now()
+      setTimeout(() => stop.abort(), 300)
+      await assert.rejects(new Ai({ connection: 'claude-login' }).next(asked, stop.signal), /중지/)
+      assert.ok(Date.now() - begin < 6000)
+    })
+  } finally {
+    cli.find.fake = undefined
+    for (const k of ['FAKE_CLI', 'FAKE_CLI_LOG', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'HTTPS_PROXY']) delete process.env[k]
+    fs.unlinkSync(log)
+  }
 })
 test('누른 뒤 목록이 늦게 바뀌면 바뀐 화면을 보고 고른다', async () => {
   let scans = 0

@@ -107,6 +107,7 @@ static partial class Program
 
     static List<object> Scan()
     {
+        if (!Native.IsWindow(target)) throw new InvalidOperationException("고른 창이 닫혔습니다.");
         bool browser = Browser();
         var windows = new List<IntPtr>();
         Input.EnumWindows((h, l) =>
@@ -235,6 +236,8 @@ static partial class Program
             if (Human()) return "human";
             if (!Related(RootAt(at), browser)) continue;
             if (!Glide(at)) return Halted() ? "stopped" : "human";
+            // 관리자 권한 프로그램이 앞에 있으면 Windows가 커서 이동을 거절한다. 그대로 누르면 엉뚱한 곳이 눌린다.
+            if (!Arrived(at)) return Human() ? "human" : "blocked";
             string control = item.Control == "Option" ? "ListItem" : item.Control;
             bool right = false;
             // 크롬은 먼저 직전의 답을 돌려주고 그 자리의 진짜 답을 뒤늦게 준비하므로, 다르면 잠시 뒤 다시 묻는다.
@@ -251,6 +254,7 @@ static partial class Program
             if (!right) continue;
             if (Human()) return "human";
             if (Halted()) return "stopped";
+            if (!Arrived(at)) return "blocked";
             aimed = new Item { Control = control, Name = item.Name, Box = box };
             if (mark) { Down(at, "click"); Up(at); aimed = null; return "ok"; }
             // 왼손잡이용으로 단추를 바꿔 쓰는 PC에서는 반대쪽이 기본 단추다.
@@ -276,6 +280,12 @@ static partial class Program
             if (combo.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern) && ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState == ExpandCollapseState.Collapsed) ((ExpandCollapsePattern)pattern).Expand();
         }
         catch { }   // 펼치지 못하면 다음 차례에 AI나 사람이 다시 한다.
+    }
+
+    static bool Arrived(Native.POINT at)
+    {
+        Native.POINT now;
+        return Native.GetCursorPos(out now) && Math.Abs(now.X - at.X) <= 2 && Math.Abs(now.Y - at.Y) <= 2;
     }
 
     // 보는 사람이 따라올 수 있게 커서를 부드럽게 옮긴다. 그사이 사람이 마우스를 움직이면 멈춘다.

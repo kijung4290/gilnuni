@@ -71,16 +71,23 @@
 <dialog id="ai" class="clay-surface" aria-labelledby="aiTitle">
   <h2 id="aiTitle">AI가 직접 해 보며 만들기</h2>
   <p class="sub">AI가 고른 창에서 마우스와 키보드를 직접 움직이며 단계를 기록합니다. 끝나면 직접 기록한 것과 똑같이 고칠 수 있습니다.</p>
-  <div id="aiKey" class="clay-sunken">
-    <div id="aiReady" class="row"><span></span><span class="gap"></span><button id="aiChange" class="chip">바꾸기</button></div>
-    <form id="aiForm"><label>Claude API 키<input id="aiValue" class="clay-input" type="password" autocomplete="off" placeholder="platform.claude.com에서 만든 키"></label>
-      <label>모델<select id="aiModel" class="clay-input"></select></label><button class="btn btn-primary btn-sm">확인하고 저장</button><button type="button" id="aiRemove" class="chip danger">키 지우기</button></form>
+  <div id="aiReady" class="row clay-sunken"><span></span><span class="gap"></span><button id="aiChange" class="chip">AI 바꾸기</button></div>
+  <div id="aiConnect">
+    <h3>구독으로 쓰기 <small>이미 쓰고 있는 구독의 한도 안에서 씁니다</small></h3><div class="links" data-kind="login"></div>
+    <h3>API 키로 쓰기 <small>쓴 만큼 요금이 나갑니다</small></h3><div class="links" data-kind="key"></div>
+    <form id="aiForm" class="clay-sunken">
+      <p id="aiNote"></p>
+      <div id="aiTool" class="row"><span></span><button type="button" id="aiHelp" class="chip">설치 안내 열기</button><button type="button" id="aiLogin" class="chip">로그인</button><button type="button" id="aiAgain" class="chip">다시 확인</button></div>
+      <label id="aiKeyRow">API 키<input id="aiValue" class="clay-input" type="password" autocomplete="off"></label>
+      <label id="aiModelRow">모델<select id="aiModel" class="clay-input"></select></label>
+      <button id="aiUse" class="btn btn-primary btn-sm">이 AI 쓰기</button><button type="button" id="aiRemove" class="chip danger">키 지우기</button>
+    </form>
   </div>
   <div id="aiAsk">
     <label>무엇을 하는 방법인가요?<textarea id="goal" class="clay-input" rows="2" maxlength="500" placeholder="예: 신규 이용자를 등록하는 방법"></textarea></label>
     <label>입력칸에 쓸 연습용 자료 (선택)<textarea id="sample" class="clay-input" rows="2" maxlength="2000" placeholder="예: 이름 홍길동, 생년월일 1950-01-01. 실제 이용자 정보는 쓰지 마세요."></textarea></label>
   </div>
-  <p class="warn">실제로 눌리고 입력되므로 연습용 자료에서만 쓰세요. 저장·등록·삭제처럼 처리되는 버튼 앞에서는 멈추고 물어봅니다. 버튼과 칸의 이름, 위에 적은 글만 Claude로 보냅니다. 화면 사진과 입력칸의 내용은 보내지 않고, 표와 목록 줄의 이름이나 사람 이름 같은 글자는 가려내지만 완전하지는 않습니다.</p>
+  <p class="warn">실제로 눌리고 입력되므로 연습용 자료에서만 쓰세요. 저장·등록·삭제처럼 처리되는 버튼 앞에서는 멈추고 물어봅니다. 버튼과 칸의 이름, 위에 적은 글만 <span id="aiCompany">고른 AI 회사</span>로 보냅니다. 화면 사진과 입력칸의 내용은 보내지 않고, 표와 목록 줄의 이름이나 사람 이름 같은 글자는 가려내지만 완전하지는 않습니다.</p>
   <div id="aiPick"><label>시연할 창을 고르면 시작합니다</label><div id="aiWindows" class="clay-sunken windows"></div></div>
   <div class="row"><button id="aiRefresh" class="btn btn-secondary btn-sm">창 새로고침</button><span class="gap"></span><button data-close class="btn btn-secondary btn-sm">취소</button></div>
 </dialog>

@@ -8,7 +8,8 @@ const { buildHtml } = require('./src/html')
 const { buildDocx } = require('./src/docx')
 const { buildMarkdown } = require('./src/markdown')
 const { startUpdates } = require('./src/updater')
-const { Ai, MODELS, modelOf } = require('./src/ai')
+const { Ai, CONNECTIONS, connectionOf } = require('./src/ai')
+const cli = require('./src/cli')
 const { Autopilot } = require('./src/autopilot')
 
 const REPOSITORY = 'kijung4290/gilnuni'
@@ -16,6 +17,7 @@ const KEYS = { snap: 'Control+Shift+F9', finish: 'Control+Shift+F10' }
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
 const helper = app.isPackaged ? path.join(process.resourcesPath, 'helper', 'Recorder.exe') : path.join(__dirname, 'helper', 'bin', 'Recorder.exe')
 const quiet = process.env.SWALLOW_MANUAL_TEST === '1'   // 시험 중에는 사용 중인 창의 초점을 빼앗지 않는다.
+if (quiet) cli.find.fake = process.env.SWALLOW_MANUAL_FAKE_CLI
 let store, win, bar, job
 
 if (process.env.SWALLOW_MANUAL_DATA) app.setPath('userData', path.join(process.env.SWALLOW_MANUAL_DATA, 'profile'))
@@ -31,7 +33,7 @@ function createMain() {
   win = new BrowserWindow({ width: 1280, height: 860, minWidth: 900, minHeight: 600, title: '길눈이', show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1B1F27' : '#ECEEF2', webPreferences: web })
   guard(win)
   win.once('ready-to-show', () => quiet ? win.showInactive() : win.show())
-  win.on('closed', () => { win = null; job?.recorder.close(); bar?.destroy(); app.quit() })
+  win.on('closed', () => { win = null; job?.auto?.stop(); job?.recorder.close(); bar?.destroy(); app.quit() })
   win.loadFile('renderer/index.html')
 }
 
@@ -39,25 +41,58 @@ function createMain() {
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
 function settings() { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) } catch { return {} } }
-// API 키는 이 Windows 계정으로만 풀 수 있게 암호화해 둔다. 화면에는 저장 여부만 알려 준다.
-function apiKey() { try { return safeStorage.decryptString(Buffer.from(settings().aiKey, 'base64')) } catch { return '' } }
-const makeAi = (key, model) => new Ai({ key, model, ...(quiet && process.env.SWALLOW_MANUAL_AI_URL ? { baseURL: process.env.SWALLOW_MANUAL_AI_URL } : {}) })
-const aiInfo = () => ({ hasKey: !!apiKey(), model: modelOf(settings().aiModel), models: MODELS })
-async function saveAi({ key, model, remove }) {
-  const next = settings()
-  if (remove) delete next.aiKey
-  else {
-    const value = String(key || '').trim() || apiKey()
-    if (!value) throw new Error('API 키를 입력하세요.')
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('이 PC에서는 키를 암호화할 수 없어 저장하지 않았습니다.')
-    await makeAi(value, model).check()
-    next.aiKey = safeStorage.encryptString(value).toString('base64')
-    next.aiModel = modelOf(model)
-  }
+function writeSettings(next) {
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
   fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 1))
+}
+// AI 연결 설정. 0.3까지는 Claude API 키 하나만 있었다.
+function aiSettings() {
+  const s = settings()
+  return {
+    connection: connectionOf(s.aiConnection) ? s.aiConnection : s.aiKey ? 'claude-key' : '',
+    keys: { ...(s.aiKey ? { 'claude-key': s.aiKey } : {}), ...s.aiKeys }, models: { ...(s.aiModel ? { 'claude-key': s.aiModel } : {}), ...s.aiModels }
+  }
+}
+function writeAi({ connection, keys, models }) {
+  const { aiKey, aiModel, ...rest } = settings()
+  writeSettings({ ...rest, aiConnection: connection, aiKeys: keys, aiModels: models })
+}
+// API 키는 이 Windows 계정으로만 풀 수 있게 암호화해 둔다. 화면에는 저장 여부만 알려 준다.
+const keyOf = id => { try { return safeStorage.decryptString(Buffer.from(aiSettings().keys[id], 'base64')) } catch { return '' } }
+function makeAi(connection, key = keyOf(connection), model = aiSettings().models[connection]) {
+  const test = quiet && process.env.SWALLOW_MANUAL_AI_URL
+  return new Ai({ connection, key, model, urls: test ? { claude: test, openai: test, gemini: test } : {} })
+}
+function aiInfo() {
+  const s = aiSettings(), current = connectionOf(s.connection), hasKey = id => !!keyOf(id)
+  return {
+    connection: s.connection, ready: !!current && (current.kind === 'login' || hasKey(current.id)), company: current?.company || '',
+    list: CONNECTIONS.map(c => ({ id: c.id, kind: c.kind, name: c.name, note: c.note, company: c.company, models: c.models, model: s.models[c.id] || '', hasKey: c.kind === 'key' && hasKey(c.id), tool: c.tool && { name: cli.TOOLS[c.tool].name, install: cli.TOOLS[c.tool].install } }))
+  }
+}
+async function saveAi({ id, key, model }) {
+  const c = connectionOf(id)
+  if (!c) throw new Error('AI 연결을 고르세요.')
+  const value = c.kind === 'key' ? String(key || '').trim() || keyOf(id) : ''
+  if (c.kind === 'key' && !value) throw new Error('API 키를 입력하세요.')
+  if (value && !safeStorage.isEncryptionAvailable()) throw new Error('이 PC에서는 키를 암호화할 수 없어 저장하지 않았습니다.')
+  const ai = makeAi(id, value, String(model || '').slice(0, 100))
+  await ai.check()
+  const s = aiSettings()
+  writeAi({ connection: id, keys: value ? { ...s.keys, [id]: safeStorage.encryptString(value).toString('base64') } : s.keys, models: { ...s.models, [id]: ai.model } })
   return aiInfo()
 }
+function forgetAi(id) {
+  const s = aiSettings()
+  delete s.keys[id]
+  writeAi({ ...s, connection: s.connection === id ? '' : s.connection })
+  return aiInfo()
+}
+async function aiStatus() {
+  const list = CONNECTIONS.filter(c => c.kind === 'login')
+  return Object.fromEntries(await Promise.all(list.map(async c => [c.id, await cli.status(c.tool)])))
+}
+const toolOf = id => { const c = connectionOf(id); if (!c?.tool) throw new Error('구독 연결이 아닙니다.'); return c.tool }
 
 // 이름이 ‘길제비 매뉴얼’이던 때 만든 자료를 이어 쓴다. 옮기지 못하면 있던 자리에서 그대로 쓴다.
 function dataFolder() {
@@ -104,7 +139,7 @@ function clearBar({ box }) {
   bar.setPosition(now.x + now.width / 2 > a.x + a.width / 2 ? a.x + 20 : a.x + a.width - now.width - 20, now.y)
 }
 function startAuto({ goal, sample }) {
-  const ai = makeAi(apiKey(), settings().aiModel)
+  const ai = makeAi(aiSettings().connection)
   const auto = job.auto = new Autopilot({
     recorder: job.recorder, goal, sample, before: clearBar, undo: undoStep, ask: (state, signal) => ai.next(state, signal),
     show: (mode, message) => { if (job?.auto !== auto) return; job.mode = { mode, message }; showState() }
@@ -128,7 +163,7 @@ async function startRecording({ id, hwnd, sectionId, auto }) {
     auto = { goal: String(auto.goal || '').trim().slice(0, 500), sample: String(auto.sample || '').trim().slice(0, 2000) }
     if (!auto.goal) throw new Error('무엇을 하는 방법인지 적어 주세요.')
     if (!hwnd) throw new Error('AI로 만들 때는 창을 하나 골라야 합니다.')
-    if (!apiKey()) throw new Error('먼저 API 키를 저장하세요.')
+    if (!aiInfo().ready) throw new Error('먼저 AI를 연결하세요.')
   }
   const manual = store.read(id)
   let section = manual.sections.find(s => s.id === sectionId)
@@ -254,6 +289,11 @@ const handlers = {
   record: options => startRecording(options),
   aiInfo: () => aiInfo(),
   aiSave: options => saveAi(options),
+  aiForget: id => forgetAi(id),
+  aiStatus: () => aiStatus(),
+  aiModels: ({ id, key }) => makeAi(id, String(key || '').trim() || keyOf(id)).models(),
+  aiLogin: id => cli.login(toolOf(id)),
+  aiHelp: id => shell.openExternal(cli.TOOLS[toolOf(id)].help),
   export: options => exportManual(options).then(file => { if (file) exported.add(file); return file }),
   // 방금 내보낸 파일만 열 수 있다.
   show: (file, openIt) => { if (!exported.has(file)) return; if (openIt) shell.openPath(file); else shell.showItemInFolder(file) }
@@ -271,5 +311,5 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   createMain()
 })
-app.on('will-quit', () => globalShortcut.unregisterAll())
+app.on('will-quit', () => { globalShortcut.unregisterAll(); cli.stopAll() })
 app.on('window-all-closed', () => app.quit())

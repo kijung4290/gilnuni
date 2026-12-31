@@ -260,33 +260,92 @@ async function record(hwnd) {
 }
 // ---- AI로 만들기 ----
 
-function showAi(info, editing = !info.hasKey) {
+let ai = null, aiState = {}, picked = ''
+const link = id => ai.list.find(c => c.id === id)
+
+function showAi(editing) {
   $('#aiReady').hidden = editing
-  $('#aiForm').hidden = !editing
+  $('#aiConnect').hidden = !editing
   $('#aiAsk').hidden = $('#aiPick').hidden = $('#aiRefresh').hidden = editing
-  $('#aiRemove').hidden = !info.hasKey
-  $('#aiReady span').textContent = `API 키 저장됨 · ${info.models.find(m => m.id === info.model).name}`
-  $('#aiModel').replaceChildren(...info.models.map(m => el('option', { value: m.id, textContent: m.name })))
-  $('#aiModel').value = info.model
+  const now = link(ai.connection)
+  if (now) $('#aiReady span').textContent = `${now.name} · ${now.models.find(m => m.id === now.model)?.name.split(' · ')[0] || now.model || now.models[0]?.name}`
+  $('#aiCompany').textContent = editing ? '고른 AI 회사' : ai.company
+  if (editing) links()
+}
+function links() {
+  for (const box of document.querySelectorAll('.links')) box.replaceChildren(...ai.list.filter(c => c.kind === box.dataset.kind).map(c => {
+    const s = aiState[c.id]
+    const [text, tone] = c.kind === 'key' ? c.hasKey ? ['키 저장됨', 'green'] : ['키 필요', 'blue'] : !s ? ['확인 중', 'blue'] : !s.installed ? ['설치 필요', 'yellow'] : s.signedIn ? ['로그인됨', 'green'] : ['로그인 필요', 'yellow']
+    const b = el('button', { type: 'button', onclick: guard(() => choose(c.id)) }, el('b', { textContent: c.name }), el('span', { className: `badge badge-${tone}`, textContent: text }))
+    b.dataset.link = c.id
+    b.setAttribute('aria-pressed', String(c.id === picked))
+    return b
+  }))
+  const c = link(picked), s = aiState[picked]
+  $('#aiForm').hidden = !c
+  if (!c) return
+  const login = c.kind === 'login', usable = !login || !!s?.signedIn
+  $('#aiNote').textContent = c.note
+  $('#aiTool').hidden = usable
+  $('#aiTool span').textContent = !s ? '연결 상태를 확인하고 있습니다.' : !s.installed ? `${c.tool.name}을(를) 먼저 설치하세요.${c.tool.install ? ` 명령: ${c.tool.install}` : ''}` : `${c.tool.name}에 로그인하면 쓸 수 있습니다.`
+  $('#aiHelp').hidden = !s || s.installed
+  $('#aiLogin').hidden = !s?.installed
+  $('#aiAgain').hidden = !s
+  $('#aiKeyRow').hidden = login
+  $('#aiValue').placeholder = c.hasKey ? '그대로 두면 저장된 키를 씁니다' : c.note
+  $('#aiModelRow').hidden = $('#aiUse').hidden = !usable
+  $('#aiRemove').hidden = !c.hasKey
+}
+function models(list, chosen) {
+  $('#aiModel').replaceChildren(...(list.length ? list : [{ id: '', name: '알맞은 모델을 자동으로 고릅니다' }]).map(m => el('option', { value: m.id, textContent: m.name })))
+  $('#aiModel').value = chosen ?? list[0]?.id ?? ''
+  if ($('#aiModel').selectedIndex < 0) $('#aiModel').selectedIndex = 0
+}
+// 고른 연결에서 쓸 수 있는 모델을 회사나 도구에 물어 채운다.
+async function choose(id) {
+  picked = id
+  links()
+  const c = link(id)
   $('#aiValue').value = ''
-  $('#aiValue').placeholder = info.hasKey ? '그대로 두면 저장된 키를 씁니다' : 'platform.claude.com에서 만든 키'
+  models(c.models, c.model || undefined)
+  if (c.kind === 'key' ? !c.hasKey : !aiState[id]?.signedIn) return
+  const { list, best } = await api.aiModels({ id })
+  if (picked === id) models(list, list.some(m => m.id === c.model) && c.model ? c.model : best)
+}
+async function checkTools() {
+  aiState = await api.aiStatus()
+  if (!$('#ai').open || $('#aiConnect').hidden) return
+  // 확인하는 동안 API 키를 쓰고 있었다면 건드리지 않는다.
+  if (picked && link(picked).kind === 'key') return links()
+  await choose(picked || ai.list.find(c => c.kind === 'login' && aiState[c.id]?.signedIn)?.id || 'claude-login')
+}
+async function connect() {
+  picked = ''
+  showAi(true)
+  if (link(ai.connection)?.kind === 'key') await choose(ai.connection)
+  else picked = ai.connection
+  links()
+  await checkTools()
 }
 async function openAi() {
   await saved()
-  const info = await api.aiInfo()
-  showAi(info)
+  ai = await api.aiInfo()
   $('#ai').showModal()
-  if (!info.hasKey) return $('#aiValue').focus()
+  if (!ai.ready) return connect()
+  showAi(false)
   $('#goal').focus()
   await listWindows($('#aiWindows'), recordAuto)
 }
-async function saveKey(options) {
-  for (const b of document.querySelectorAll('#aiForm button')) b.disabled = true
+async function useAi() {
+  $('#aiConnect').inert = true       // 확인하는 동안 키를 지우거나 다른 연결을 고르지 못하게 한다.
+  $('#aiUse').textContent = '확인하는 중'
   try {
-    const info = await api.aiSave(options)
-    showAi(info)
-    if (info.hasKey) { $('#goal').focus(); await listWindows($('#aiWindows'), recordAuto) }
-  } finally { for (const b of document.querySelectorAll('#aiForm button')) b.disabled = false }
+    ai = await api.aiSave({ id: picked, key: $('#aiValue').value, model: $('#aiModel').value })
+    $('#toast').hidden = true
+    showAi(false)
+  } finally { $('#aiConnect').inert = false; $('#aiUse').textContent = '이 AI 쓰기' }
+  $('#goal').focus()
+  await listWindows($('#aiWindows'), recordAuto)
 }
 async function recordAuto(hwnd) {
   const auto = { goal: $('#goal').value.trim(), sample: $('#sample').value.trim() }
@@ -375,9 +434,14 @@ $('#undo').onclick = undo
 $('#record').onclick = guard(pickWindow)
 $('#refresh').onclick = guard(() => listWindows())
 $('#auto').onclick = guard(openAi)
-$('#aiChange').onclick = guard(async () => { showAi(await api.aiInfo(), true); $('#aiValue').focus() })
-$('#aiRemove').onclick = guard(() => saveKey({ remove: true }))
-$('#aiForm').onsubmit = e => { e.preventDefault(); guard(saveKey)({ key: $('#aiValue').value, model: $('#aiModel').value }) }
+$('#aiChange').onclick = guard(connect)
+$('#aiRemove').onclick = guard(async () => { ai = await api.aiForget(picked); await choose(picked) })
+$('#aiForm').onsubmit = e => { e.preventDefault(); guard(useAi)() }
+$('#aiAgain').onclick = guard(async () => { aiState = {}; links(); await checkTools() })
+$('#aiHelp').onclick = guard(() => api.aiHelp(picked))
+$('#aiLogin').onclick = guard(async () => { await api.aiLogin(picked); toast('새로 열린 창과 브라우저에서 로그인한 뒤 돌아오면 자동으로 다시 확인합니다.') })
+// 로그인이나 설치를 마치고 돌아오면 상태를 다시 본다.
+addEventListener('focus', guard(async () => { if ($('#ai').open && !$('#aiConnect').hidden && link(picked)?.kind === 'login' && aiState[picked] && !aiState[picked].signedIn) await checkTools() }))
 $('#aiRefresh').onclick = guard(() => listWindows($('#aiWindows'), recordAuto))
 $('#all').onclick = guard(() => record(0))
 $('#export').onclick = () => $('#save').showModal()

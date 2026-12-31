@@ -18,14 +18,15 @@ function run(file, ...args) {
   return child
 }
 async function main() {
-  const shell = run('window.ps1')
+  const shell = run('window.ps1', '-Front')
   let mouse
   const recorder = new Recorder(path.join(__dirname, '..', 'helper', 'bin', 'Recorder.exe'), { SWALLOW_MANUAL_TEST: '1' })
   try {
     const at = JSON.parse(await shell.next())
     mouse = run('mouse.ps1', '-Owner', String(at.pid))
     await mouse.next()
-    const act = async line => { const done = mouse.next(); mouse.stdin.write(line + '\n'); assert.equal(await done, 'ok', '시험용 창이 가려졌거나 마우스가 움직여 누르지 않았습니다.') }
+    await wait(500)
+    const act = async line => { const done = mouse.next(); mouse.stdin.write(line + '\n'); assert.equal(await done, 'ok', '시험용 창이 가려졌거나 마우스가 움직였거나, 관리자 권한 프로그램이 앞에 있어 누르지 않았습니다.') }
     let hooked = 0
     const receive = recorder.receive.bind(recorder)
     recorder.receive = m => { if (m.type === 'rehooked') hooked++; receive(m) }

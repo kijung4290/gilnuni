@@ -64,7 +64,7 @@ class Recorder extends EventEmitter {
     if (m.type === 'reply') {
       const answer = this.asked.get(m.id)
       this.asked.delete(m.id)
-      return m.error ? answer?.reject(new Error('화면을 읽지 못했습니다. ' + m.error)) : answer?.resolve(m)
+      return m.error ? answer?.reject(new Error(/창이 닫혔/.test(m.error) ? '시연하던 창이 닫혀 여기까지 기록했습니다.' : '화면을 읽지 못했습니다. ' + m.error)) : answer?.resolve(m)
     }
     if (this.waiting?.type === m.type) return this.waiting.resolve(m)
     if (m.type === 'error') {
