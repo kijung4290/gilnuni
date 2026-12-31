@@ -18,7 +18,7 @@
 
 ## 실행하기
 
-- 설치해서 쓰기: [Releases](https://github.com/kijung4290/swallow-manual/releases/latest)에서 `Gilnuni-Setup-…-x64.exe`를 받아 실행한다. 코드 서명이 없어 Windows가 경고하면 **추가 정보 → 실행**을 누른다.
+- 설치해서 쓰기: [Releases](https://github.com/kijung4290/gilnuni/releases/latest)에서 `Gilnuni-Setup-…-x64.exe`를 받아 실행한다. 코드 서명이 없어 Windows가 경고하면 **추가 정보 → 실행**을 누른다.
 - 소스로 바로 쓰기: `시작.cmd`(Node.js 20 이상)
 
 설치판은 켤 때와 4시간마다 새 버전을 확인한다. 새 버전은 저절로 받아 두고 프로그램을 닫을 때 설치한다. 바로 쓰려면 목록 화면의 **지금 다시 시작**을 누른다.

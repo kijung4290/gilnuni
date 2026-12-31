@@ -34,5 +34,5 @@ nsis:
   installerLanguages: [ko_KR]
 publish:
   provider: generic
-  url: https://github.com/kijung4290/swallow-manual/releases/latest/download/
+  url: https://github.com/kijung4290/gilnuni/releases/latest/download/
   publishAutoUpdate: true

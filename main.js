@@ -11,7 +11,7 @@ const { startUpdates } = require('./src/updater')
 const { Ai, MODELS, modelOf } = require('./src/ai')
 const { Autopilot } = require('./src/autopilot')
 
-const REPOSITORY = 'kijung4290/swallow-manual'
+const REPOSITORY = 'kijung4290/gilnuni'
 const KEYS = { snap: 'Control+Shift+F9', finish: 'Control+Shift+F10' }
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
 const helper = app.isPackaged ? path.join(process.resourcesPath, 'helper', 'Recorder.exe') : path.join(__dirname, 'helper', 'bin', 'Recorder.exe')

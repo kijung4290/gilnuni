@@ -35,7 +35,7 @@ test('업데이트 추적기는 비활성(개발 실행) 상태에서 확인을 
 });
 
 test('업데이트 요청 필터는 지정 저장소 릴리스의 HTTPS GET/HEAD 요청만 허용한다', () => {
-  const repo = 'kijung4290/swallow-manual';
+  const repo = 'kijung4290/gilnuni';
 
   assert.equal(permitsUpdateRequest({
     method: 'GET',
@@ -66,6 +66,10 @@ test('업데이트 요청 필터는 지정 저장소 릴리스의 HTTPS GET/HEAD
     webContentsId: 0,
     url: 'https://github.com/other/repo/releases/latest/download/latest.yml',
   }, repo), false);
+
+  assert.equal(permitsUpdateRequest({ method: 'GET', webContentsId: 0, url: 'https://github.com/kijung4290/new-name/releases/download/v1.0.0/latest.yml' }, repo), true);
+  assert.equal(permitsUpdateRequest({ method: 'GET', webContentsId: 0, url: 'https://github.com/kijung4290/new-name/raw/main/latest.yml' }, repo), false);
+  assert.equal(permitsUpdateRequest({ method: 'GET', webContentsId: 0, url: 'https://github.com/kijung4290x/gilnuni/releases/latest/download/latest.yml' }, repo), false);
 
   assert.equal(permitsUpdateRequest({
     method: 'GET',

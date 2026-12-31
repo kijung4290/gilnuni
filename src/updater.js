@@ -16,7 +16,9 @@ function permitsUpdateRequest(details, repository) {
   }
   if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
   if (ASSET_HOSTS.has(url.hostname)) return url.pathname.startsWith('/github-production-release-asset');
-  return url.hostname === 'github.com' && url.pathname.startsWith(`/${repository}/releases/`);
+  // 저장소 이름을 바꾸면 GitHub이 새 주소로 넘겨 준다. 같은 계정의 릴리스까지만 따라간다.
+  const [, owner, name, section] = url.pathname.split('/');
+  return url.hostname === 'github.com' && owner === repository.split('/')[0] && Boolean(name) && section === 'releases';
 }
 
 function createUpdateTracker({ currentVersion, available = true, onBroadcast }) {
