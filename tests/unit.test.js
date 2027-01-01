@@ -9,6 +9,7 @@ const { describe, cleanName, caution, ignorable } = require('../src/text')
 const { crop, placeTip } = require('../viewer/layout')
 const { Store, clean } = require('../src/store')
 const { toStep } = require('../src/recorder')
+const { toWindow } = require('../src/windows')
 const { buildHtml } = require('../src/html')
 const { buildDocx } = require('../src/docx')
 const { buildMarkdown } = require('../src/markdown')
@@ -144,4 +145,14 @@ test('글과 사진 묶음은 작업과 단계 순서로 이름을 붙인다', (
   const spaced = buildMarkdown(gap, images).text
   assert.ok(spaced.includes('**1. 가  \n나**') && spaced.includes('> 다  \n>\n> 라'))
   assert.ok(text.includes('> 조심') && text.includes('\\<등록\\>'))
+})
+
+test('창 목록에서 브라우저와 데스크톱 프로그램을 나눈다', () => {
+  const make = (path, title, program) => toWindow({ hwnd: 1, title, program, path, minimized: true, admin: false })
+  assert.equal(make('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '새 탭', 'Google Chrome').browser, true)
+  assert.equal(make('C:\\Program Files\\Naver\\Naver Whale\\Application\\Whale.exe', '새 탭', 'Whale').browser, true)
+  assert.equal(make('C:\\HNC\\Hwp.exe', '문서1 - 한글', '한글').browser, false)
+  assert.equal(make('C:\\chrome.exe\\memo.exe', '메모', '메모장').browser, false)
+  assert.equal(make('', '계산기', '').browser, false)
+  assert.equal(make('C:\\a.exe', '사례관리', '사례관리').program, '')      // 제목과 같은 이름을 두 번 보여 주지 않는다.
 })

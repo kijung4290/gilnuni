@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { Store, newId } = require('./src/store')
 const { Recorder } = require('./src/recorder')
+const { openWindows } = require('./src/windows')
 const { buildHtml } = require('./src/html')
 const { buildDocx } = require('./src/docx')
 const { buildMarkdown } = require('./src/markdown')
@@ -282,9 +283,14 @@ const handlers = {
   image: (id, name) => fs.readFileSync(store.imagePath(id, name)),
   addImage: (id, bytes) => store.addImage(id, Buffer.from(bytes)),
   windows: async () => {
-    const own = BrowserWindow.getAllWindows().map(w => w.getMediaSourceId().split(':')[1])
+    const list = await openWindows(helper, [process.pid])
+    const icons = new Map(await Promise.all([...new Set(list.map(w => w.path))].map(async file => [file, file ? await app.getFileIcon(file, { size: 'large' }).then(i => i.toDataURL(), () => '') : ''])))
+    return list.map(({ path: file, ...w }) => ({ ...w, icon: icons.get(file) }))
+  },
+  // 미리보기는 몇 초 걸릴 수 있어 목록을 먼저 보여 준 뒤 채운다. 최소화한 창에는 미리보기가 없다.
+  previews: async () => {
     const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 300, height: 190 } })
-    return sources.filter(s => !own.includes(s.id.split(':')[1])).map(s => ({ hwnd: Number(s.id.split(':')[1]), name: s.name, thumbnail: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL() }))
+    return sources.filter(s => !s.thumbnail.isEmpty()).map(s => [Number(s.id.split(':')[1]), s.thumbnail.toDataURL()])
   },
   record: options => startRecording(options),
   aiInfo: () => aiInfo(),

@@ -10,7 +10,7 @@ const dir = path.join(__dirname, '..', 'tmp', 'helper')
 fs.mkdirSync(dir, { recursive: true })
 
 async function main() {
-  const shell = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'window.ps1')], { windowsHide: true })
+  const shell = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'window.ps1'), '-Title', '도우미 확인 (시험용)'], { windowsHide: true })
   const recorder = new Recorder(path.join(__dirname, '..', 'helper', 'bin', 'Recorder.exe'), { SWALLOW_MANUAL_TEST: '1' })
   try {
     const at = JSON.parse(await new Promise((ok, no) => { readline.createInterface({ input: shell.stdout }).once('line', ok); shell.on('exit', () => no(new Error('시험용 창이 열리지 않았습니다.'))) }))

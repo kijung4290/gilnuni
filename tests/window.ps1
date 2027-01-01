@@ -1,5 +1,5 @@
 ﻿# 시험용 데스크톱 창. 누를 곳의 화면 좌표를 JSON으로 알려 준다. 사용 중인 창의 초점을 빼앗지 않는다.
-param([int]$X = 2400, [int]$Y = 300, [switch]$Active, [switch]$Front)
+param([int]$X = 2400, [int]$Y = 300, [switch]$Active, [switch]$Front, [switch]$Minimized, [string]$Title = '이용자 관리 (시험용)')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System; using System.Windows.Forms; using System.Runtime.InteropServices;
@@ -15,7 +15,7 @@ public static class Dpi { [DllImport("user32.dll")] public static extern bool Se
 if ($Front) { $Active = $true }
 if ($Active) { [QuietForm]::Style = 8 }     # 눌렀을 때 앞으로 나와야 글자를 입력할 수 있다.
 $form = New-Object QuietForm
-$form.Text = '이용자 관리 (시험용)'; $form.StartPosition = 'Manual'; $form.Location = "$X,$Y"; $form.ClientSize = '620,420'; $form.Font = New-Object Drawing.Font('맑은 고딕', 10)
+$form.Text = $Title; $form.StartPosition = 'Manual'; $form.Location = "$X,$Y"; $form.ClientSize = '620,420'; $form.Font = New-Object Drawing.Font('맑은 고딕', 10)
 function Add($type, $text, $x, $y, $w, $h, $name) { $c = New-Object "Windows.Forms.$type"; $c.Text = $text; $c.SetBounds($x, $y, $w, $h); if ($name) { $c.AccessibleName = $name }; $form.Controls.Add($c); $c }
 $parts = [ordered]@{}
 [void](Add 'Label' '이름' 20 24 60 24)
@@ -40,5 +40,6 @@ $form.Add_Shown({
   [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
   [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress)); [Console]::Out.Flush()
 })
+if ($Minimized) { $form.WindowState = 'Minimized' }
 $timer = New-Object Windows.Forms.Timer; $timer.Interval = 900000; $timer.Add_Tick({ $form.Close() }); $timer.Start()
 [Windows.Forms.Application]::Run($form)

@@ -1,6 +1,6 @@
 {
   "name": "swallow-manual",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "길눈이 — 누른 곳마다 화면을 모으거나 AI가 직접 해 보며 데스크톱앱·웹앱 사용 매뉴얼을 만드는 프로그램",
   "main": "main.js",

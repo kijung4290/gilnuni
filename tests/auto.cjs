@@ -1,6 +1,6 @@
 'use strict'
 // ‘AI로 만들기’를 가짜 Claude와 함께 끝까지 돌린다. 실제 마우스와 키보드가 시험용 창을 조작하므로 PC를 쓰지 않을 때만 돌린다.
-// 실행: NODE_PATH와 PLAYWRIGHT_BROWSERS_PATH로 Playwright 위치를 알려 주고 node tests/auto.cjs [포장된 실행 파일]
+// 실행: NODE_PATH와 PLAYWRIGHT_BROWSERS_PATH로 Playwright 위치를 알려 주고 node tests/auto.cjs [포장된 실행 파일] [--minimized]
 const { spawn, execFileSync } = require('node:child_process')
 const readline = require('node:readline')
 const http = require('node:http')
@@ -14,6 +14,7 @@ fs.mkdirSync(out, { recursive: true })
 const packed = process.argv.slice(2).find(a => !a.startsWith('--'))
 // --live=claude-login처럼 쓰면 가짜 서버 대신 이 PC에 로그인된 진짜 AI로 돌린다. 구독 한도를 쓴다.
 const live = (process.argv.find(a => a.startsWith('--live=')) || '').slice(7), connection = live || 'claude-key'
+const minimized = process.argv.includes('--minimized')     // 시연할 창을 최소화해 둔 채로 고른다.
 const begin = Date.now(), say = m => console.log(((Date.now() - begin) / 1000).toFixed(1).padStart(5), m)
 
 const inner = `<!DOCTYPE html><meta charset=utf-8><style>body{font:16px sans-serif;padding:18px}button,input,select{font:inherit;margin:6px;padding:7px}td{border:1px solid #ccc;padding:6px}</style>
@@ -46,12 +47,12 @@ async function main() {
   const shell = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'window.ps1'), '-X', '1100', '-Y', '120', '-Active'], { windowsHide: true })
   let app
   try {
-    await new Promise((ok, no) => { readline.createInterface({ input: shell.stdout }).once('line', ok); shell.on('exit', () => no(new Error('시험용 창이 열리지 않았습니다.'))) })
+    const at = JSON.parse(await new Promise((ok, no) => { readline.createInterface({ input: shell.stdout }).once('line', ok); shell.on('exit', () => no(new Error('시험용 창이 열리지 않았습니다.'))) }))
     const browser = await chromium.connect(server.wsEndpoint())
     const web = await browser.newPage({ viewport: null })
     await web.goto(`http://localhost:${page2.address().port}/`)
     execFileSync('powershell', ['-NoProfile', '-Command', `$h = (Get-Process -Id ${server.process().pid}).MainWindowHandle; $w = Add-Type -PassThru -Name W -Namespace T -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);'; [void]$w::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x13)`])
-    app = await _electron.launch({ colorScheme: null, executablePath: packed || path.join(root, 'node_modules/electron/dist/electron.exe'), args: packed ? [] : [root], env: { ...process.env, SWALLOW_MANUAL_TEST: '1', SWALLOW_MANUAL_DATA: path.join(out, 'data'), SWALLOW_MANUAL_AI_URL: live ? '' : ai.url } })
+    app = await _electron.launch({ colorScheme: null, executablePath: packed || path.join(root, 'node_modules/electron/dist/electron.exe'), args: ['--disable-features=CalculateNativeWinOcclusion', ...packed ? [] : [root]], env: { ...process.env, SWALLOW_MANUAL_TEST: '1', SWALLOW_MANUAL_DATA: path.join(out, 'data'), SWALLOW_MANUAL_AI_URL: live ? '' : ai.url } })
     say('앱 켜는 중')
     const page = await app.firstWindow()
     say('앱 열림')
@@ -67,16 +68,20 @@ async function main() {
     await page.locator('#goal').waitFor()
     say('준비 끝')
 
+    const lower = handle => minimized && execFileSync('powershell', ['-NoProfile', '-Command', `$w = Add-Type -PassThru -Name W -Namespace T -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'; [void]$w::ShowWindow([IntPtr](${handle}), 7)`])
     const make = async (window, answer) => {
       if (!await page.locator('#ai').isVisible()) await page.click('#auto')
       await page.fill('#goal', '신규 이용자를 등록하는 방법')
       if (live) await page.fill('#sample', '이름 홍길동, 이용 구분 방문, 개인정보 동의함')
       const tile = page.locator('#aiWindows button', { hasText: window })
-      await tile.waitFor()
+      await page.click('#aiRefresh')      // 창을 내린 뒤의 목록으로 다시 채운다.
+      await page.waitForFunction(([name, low]) => [...document.querySelectorAll('#aiWindows button')].some(b => b.textContent.includes(name) && b.textContent.includes('최소화됨') === low), [window, minimized])
       const opened = app.waitForEvent('window')
       await tile.click()
       const bar = await opened
       bar.setDefaultTimeout(live ? 300000 : 45000)
+      // 실패했을 때 누르기와 입력이 왜 되지 않았는지 알 수 있게 도우미의 답을 남긴다.
+      await app.evaluate(() => { const r = globalThis.testRecorder, receive = r.receive.bind(r); globalThis.testLog = []; r.receive = m => { if (m.type === 'reply' && !m.items) globalThis.testLog.push(m.error || m.result); receive(m) } })
       const seen = []
       // 묻는 버튼마다 답한다. ‘신규 등록’은 화면만 여는 버튼이지만 이름 때문에 묻는다.
       for (;;) {
@@ -96,6 +101,7 @@ async function main() {
     }
 
     // 1. 브라우저의 iframe 안 웹앱: 저장까지 실제로 누른다.
+    lower(`(Get-Process -Id ${server.process().pid}).MainWindowHandle`)
     await make('시험용 웹앱', 'go')
     say('웹앱 시연 끝')
     const state = () => page.evaluate(() => manual.sections.map(s => ({ title: s.title, steps: s.steps.map(p => p.text) })))
@@ -104,6 +110,7 @@ async function main() {
     if (!live) assert.deepEqual(await state(), [{ title: '신규 이용자 등록하기', steps: ['‘신규 등록’ 버튼을 누르세요.', ...expected, '이 화면이 나오면 끝났습니다.'] }])
 
     // 2. 데스크톱 창: 저장은 누르지 않고 표시만 한다.
+    lower(at.hwnd)
     await make('이용자 관리 (시험용)', 'mark')
     say('데스크톱 시연 끝')
     const second = (await state())[1]
@@ -128,6 +135,7 @@ async function main() {
     say(`통과 (AI에 ${ai.requests.length}번 물음) ${out}`)
     await browser.close()
   } catch (error) {
+    console.error('도우미의 답:', await app?.evaluate(() => globalThis.testLog).catch(() => ''))
     fs.writeFileSync(path.join(out, 'sent.txt'), ai.requests.map(r => r.input).join('\n'))
     throw error
   } finally { await app?.close().catch(() => {}); shell.kill(); await server.close(); ai.close(); for (const s of [page1, page2]) { s.closeAllConnections(); s.close() } }

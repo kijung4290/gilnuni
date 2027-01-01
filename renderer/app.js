@@ -249,10 +249,29 @@ async function pickWindow() {
   $('#pick').showModal()
   await listWindows()
 }
+let listing = 0
 async function listWindows(box = $('#windows'), pick = record) {
+  const turn = ++listing
   box.replaceChildren(el('p', { className: 'sub', textContent: '열려 있는 창을 찾고 있습니다.' }))
-  const list = await api.windows()
-  box.replaceChildren(...list.map(w => el('button', { onclick: guard(() => pick(w.hwnd)) }, w.thumbnail ? el('img', { src: w.thumbnail, alt: '' }) : '', el('span', { textContent: w.name }))))
+  const list = await api.windows().catch(error => { if (turn === listing) box.replaceChildren(el('p', { className: 'sub', textContent: error.message })); throw error })
+  if (turn !== listing) return
+  const shots = new Map()
+  const tile = w => {
+    const icon = () => w.icon ? el('img', { src: w.icon, alt: '' }) : ''
+    const shot = el('div', { className: 'shot' }, icon())
+    shots.set(w.hwnd, shot)
+    const state = [w.minimized && '최소화됨', w.admin && '관리자 권한'].filter(Boolean)
+    return el('button', { type: 'button', onclick: guard(() => pick(w.hwnd)) }, shot,
+      el('b', {}, icon(), el('span', { textContent: w.program || w.title })),
+      w.program ? el('span', { className: 'name', textContent: w.title }) : '',
+      state.length ? el('span', { className: 'state' }, ...state.map(s => el('span', { className: 'badge badge-yellow', textContent: s }))) : '')
+  }
+  const group = (name, some) => some.length ? [el('h3', { textContent: name }), ...some.map(tile)] : []
+  const groups = [...group('데스크톱 프로그램', list.filter(w => !w.browser)), ...group('웹 브라우저', list.filter(w => w.browser))]
+  box.replaceChildren(...groups.length ? groups : [el('p', { className: 'sub', textContent: '열려 있는 창이 없습니다. 설명할 프로그램을 연 뒤 새로고침을 누르세요.' })])
+  // 미리보기를 얻지 못해도 아이콘과 이름으로 고를 수 있다.
+  const previews = await api.previews().catch(() => [])
+  if (turn === listing) for (const [hwnd, src] of previews) shots.get(hwnd)?.replaceChildren(el('img', { className: 'full', src, alt: '' }))
 }
 async function record(hwnd) {
   $('#pick').close()

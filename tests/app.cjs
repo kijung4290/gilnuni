@@ -22,7 +22,7 @@ async function main() {
   try {
     const at = JSON.parse(await new Promise((ok, no) => { readline.createInterface({ input: shell.stdout }).once('line', ok); shell.on('exit', () => no(new Error('시험용 창이 열리지 않았습니다.'))) }))
     say('시험용 창 열림')
-    app = await _electron.launch({ colorScheme: null, executablePath: packed || path.join(root, 'node_modules/electron/dist/electron.exe'), args: packed ? [] : [root], env: { ...process.env, SWALLOW_MANUAL_TEST: '1', SWALLOW_MANUAL_DATA: data } })
+    app = await _electron.launch({ colorScheme: null, executablePath: packed || path.join(root, 'node_modules/electron/dist/electron.exe'), args: ['--disable-features=CalculateNativeWinOcclusion', ...packed ? [] : [root]], env: { ...process.env, SWALLOW_MANUAL_TEST: '1', SWALLOW_MANUAL_DATA: data } })
     const page = await app.firstWindow()
     const errors = []
     page.on('pageerror', e => errors.push(e.message))

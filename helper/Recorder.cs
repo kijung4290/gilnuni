@@ -97,10 +97,18 @@ static partial class Program
     static int counter;
     static Job pressed;
 
-    static void Main()
+    static void Main(string[] args)
     {
         output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
         output.AutoFlush = true;
+        // 창 목록만 물을 때는 마우스를 감지하지 않고 바로 끝낸다.
+        if (args.Length > 0 && args[0] == "windows")
+        {
+            var skip = new HashSet<uint>();
+            for (int i = 1; i < args.Length; i++) skip.Add(Convert.ToUInt32(args[i]));
+            Send(new Dictionary<string, object> { { "type", "windows" }, { "windows", Windows(skip) } });
+            return;
+        }
         Start("uia", Lookup, ApartmentState.MTA, ThreadPriority.Normal);
         Start("save", Save, ApartmentState.MTA, ThreadPriority.Normal);
         Start("auto", Auto, ApartmentState.MTA, ThreadPriority.Normal);
@@ -150,16 +158,11 @@ static partial class Program
                         Fail("관리자 권한으로 실행된 프로그램이라 Windows가 기록을 막습니다. 그 프로그램을 일반 권한으로 다시 열거나, 길눈이를 관리자 권한으로 실행하세요.");
                         return;
                     }
-                    var type = new StringBuilder(64);
-                    Native.GetClassName(target, type, 64);
-                    sharedFrame = type.ToString() == "ApplicationFrameWindow";
+                    if (Desktop.IsHungAppWindow(target)) { Fail("고른 프로그램이 응답하지 않습니다. 잠시 뒤 다시 골라 주세요."); return; }
+                    Raise(command.ContainsKey("focus") && Convert.ToBoolean(command["focus"]));
+                    sharedFrame = ClassOf(target) == "ApplicationFrameWindow";
                     contentPid = 0;
                     if (sharedFrame) Native.GetWindowThreadProcessId(Native.FindWindowEx(target, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null), out contentPid);
-                    if (command.ContainsKey("focus") && Convert.ToBoolean(command["focus"]))
-                    {
-                        if (Native.IsIconic(target)) Native.ShowWindow(target, 9);
-                        Native.SetForegroundWindow(target);
-                    }
                 }
                 lastRoot = target;
                 hookTick = Environment.TickCount;
