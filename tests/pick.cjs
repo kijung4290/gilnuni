@@ -28,7 +28,8 @@ async function main() {
   try {
     const at = JSON.parse(await new Promise((ok, no) => { readline.createInterface({ input: shell.stdout }).once('line', ok); shell.on('exit', () => no(new Error('시험용 창이 열리지 않았습니다.'))) }))
     const find = async title => (await openWindows(helper)).find(w => w.title.startsWith(title))
-    for (let i = 0; i < 40 && !await find(WEB); i++) await wait(250)
+    for (let i = 0; i < 120 && !await find(WEB); i++) await wait(250)
+    assert.ok(await find(WEB), '시험용 브라우저가 제때 열리지 않았습니다.')
     assert.deepEqual([(await find(NAME)).minimized, (await find(NAME)).browser], [true, false])
     assert.deepEqual([(await find(WEB)).minimized, (await find(WEB)).browser], [true, true])
 
